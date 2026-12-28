@@ -355,8 +355,9 @@ def project(item: Any, select: Sequence[str], *, full_path_keys: bool = False) -
 
     ``full_path_keys=False`` (default) flattens each path to its last
     segment: ``summary.name`` becomes ``name``, the shape an LLM reads most
-    easily. On a collision the later path keeps its full name so no selected
-    field is lost.
+    easily. A selected top-level field keeps its name; a nested path that
+    collides with it keeps its full name. Between nested paths, the later
+    path keeps its full name so no selected field is lost.
 
     ``full_path_keys=True`` keys by the path verbatim, for callers that must
     reference fields later by exactly the path they selected.
@@ -364,13 +365,16 @@ def project(item: Any, select: Sequence[str], *, full_path_keys: bool = False) -
     if not isinstance(item, dict):
         return item
     out: Dict[str, Any] = {}
+    # Reserve explicit top-level names: a nested path must not claim a name
+    # that a subsequently selected top-level field would overwrite.
+    top_level = {path for path in select if "." not in path}
     for path in select:
         value = _dig(item, path)
         if full_path_keys:
             out[path] = value
             continue
         key = path.rsplit(".", 1)[-1]
-        if key in out:
+        if key in out or ("." in path and key in top_level):
             key = path
         out[key] = value
     return out

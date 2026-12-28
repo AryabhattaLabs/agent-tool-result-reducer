@@ -53,6 +53,24 @@ def test_select_root_and_nested_fields_with_same_leaf_keeps_both():
         assert json.loads(result.text)["items"] == [{"id": 101, "user.id": 202}]
 
 
+def test_select_multiple_nested_paths_with_same_root_leaf_keeps_all_fields():
+    from itertools import permutations
+
+    payload = {"items": [{"id": 101, "user": {"id": 202}, "owner": {"id": 303}}]}
+    for fields in permutations(("id", "user.id", "owner.id")):
+        result = reduce_tool_result(payload, select=",".join(fields))
+        assert result.complete and not result.fields_dropped
+        assert json.loads(result.text)["items"] == [
+            {"id": 101, "user.id": 202, "owner.id": 303}
+        ]
+
+    # Without an explicit root selection, preserve the existing rule:
+    # the first nested field gets the short key, the second its full path.
+    result = reduce_tool_result(payload, select="owner.id,user.id")
+    assert result.complete and not result.fields_dropped
+    assert json.loads(result.text)["items"] == [{"id": 303, "user.id": 202}]
+
+
 def test_auto_fit_drops_widest_field_before_dropping_items():
     r = reduce_tool_result({"items": companies(11)}, budget=12_000)
     assert r.complete
